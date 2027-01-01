@@ -19,35 +19,49 @@ jobs:
               out=[]; i=0
               while i < len(lines):
                   if lines[i].startswith("#EXTINF"):
-                      j=i+1
+                      opts=[]; j=i+1
                       while j < len(lines) and lines[j].startswith("#"):
-                          j+=1
+                          opts.append(lines[j]); j+=1
                       if j < len(lines):
-                          out.append((lines[i], lines[j].strip()))
+                          out.append((lines[i], opts, lines[j].strip()))
                       i=j
                   i+=1
               return out
-          def tid(ext):
+          def tid(ext, exact=False):
               m=re.search(r'tvg-id="([^"]+)"', ext)
-              return m.group(1).split("@")[0].lower() if m else ""
-          def name(ext):
+              if not m: return ""
+              return m.group(1).lower() if exact else m.group(1).split("@")[0].lower()
+          def name(ext, exact=False):
               n=ext.rsplit(",",1)[-1].strip().lower()
-              n=re.sub(r"\s*\([^)]*\)\s*$","",n)
+              if not exact:
+                  n=re.sub(r"\s*\([^)]*\)\s*$","",n)
               return re.sub(r"[^a-z0-9]+","",n)
-          by_id={}; by_name={}
-          for ext,url in parse(src):
-              if tid(ext): by_id.setdefault(tid(ext),url)
-              if name(ext): by_name.setdefault(name(ext),url)
+          by_eid={}; by_ename={}; by_id={}; by_name={}
+          for ext,opts,url in parse(src):
+              if tid(ext,True): by_eid.setdefault(tid(ext,True),(opts,url))
+              if name(ext,True): by_ename.setdefault(name(ext,True),(opts,url))
+              if tid(ext): by_id.setdefault(tid(ext),(opts,url))
+              if name(ext): by_name.setdefault(name(ext),(opts,url))
           lines=open("mood.m3u",encoding="utf-8").read().splitlines()
-          changed=0
-          for i,l in enumerate(lines):
+          out=[]; changed=0; i=0
+          while i < len(lines):
+              l=lines[i]
               if l.startswith("#EXTINF"):
-                  new=by_id.get(tid(l)) or by_name.get(name(l))
-                  j=i+1
+                  opts=[]; j=i+1
                   while j < len(lines) and lines[j].startswith("#"):
-                      j+=1
-                  if new and j < len(lines) and lines[j].strip()!=new:
-                      lines[j]=new; changed+=1
+                      opts.append(lines[j]); j+=1
+                  url=lines[j].strip() if j < len(lines) else ""
+                  hit=by_eid.get(tid(l,True)) or by_ename.get(name(l,True)) or by_id.get(tid(l)) or by_name.get(name(l))
+                  out.append(l)
+                  if hit:
+                      if hit[1]!=url or hit[0]!=opts: changed+=1
+                      out.extend(hit[0]); out.append(hit[1])
+                  else:
+                      out.extend(opts); out.append(url)
+                  i=j+1
+              else:
+                  out.append(l); i+=1
+          lines=out
           open("mood.m3u","w",encoding="utf-8").write("\n".join(lines)+"\n")
           print("updated",changed)
           PY
