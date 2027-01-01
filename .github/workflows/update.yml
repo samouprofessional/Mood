@@ -54,8 +54,8 @@ jobs:
            "echorouktv":["https://live20.bozztv.com/gin-36bay3/ga-echorouktv/index.m3u8"],
            "alsharqiya":["http://185.9.2.18/chid_144/index.m3u8"],
           }
-          ADD=["alsharqyaminkabla","elsharqtv","ktvarabe","ktvnews","moviesthriller"]
-          MOVE={"alsharqyaminkabla":"sharjahtv","ktvarabe":"ktv1","ktvnews":"skynewsarabia","moviesthriller":"moviesaction"}
+          ADD=["alsharqiyaminkabla","alsharqyaminkabla","elsharqtv","ktvarabe","ktvnews","moviesthriller"]
+          MOVE={"alsharqiyaminkabla":"sharjahtv","alsharqyaminkabla":"sharjahtv","ktvarabe":"ktv1","ktvnews":"skynewsarabia","moviesthriller":"moviesaction"}
           def variants(url):
               out=[]
               bases=[url]
@@ -132,7 +132,7 @@ jobs:
               if add in seen: continue
               for ext,opts,url in src_entries:
                   if name(ext)==add:
-                      out.append(ext); out.extend(opts); out.append(url); changed+=1
+                      out.append(ext); out.extend(opts); out.append(url); changed+=1; seen.add(add)
                       print("added",ext)
                       break
           header=[]; blocks=[]; i=0
