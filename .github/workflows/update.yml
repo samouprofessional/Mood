@@ -14,6 +14,7 @@ jobs:
         run: |
           python3 - << 'PY'
           import re, urllib.request, ssl
+          from urllib.parse import urljoin
           ctx=ssl._create_unverified_context()
           src = urllib.request.urlopen("https://iptv-org.github.io/iptv/languages/ara.m3u").read().decode("utf-8","ignore").splitlines()
           def parse(lines):
@@ -44,24 +45,50 @@ jobs:
               if name(ext,True): by_ename[name(ext,True)].append((opts,url))
               if tid(ext): by_id[tid(ext)].append((opts,url))
               if name(ext): by_name[name(ext)].append((opts,url))
+          MANUAL={
+           "royatv":["https://live.kwikmotion.com/royatvpublic/royatv.smil/playlist.m3u8"],
+           "ktv1":["https://cdn-globecast.akamaized.net/live/eds/kuwait_tv1/hls_roku/index.m3u8","https://kwtktv1ta.cdn.mangomolo.com/ktv1/smil:ktv1.stream.smil/chunklist.m3u8"],
+           "dubaitv":["http://185.9.2.18/chid_139/index.m3u8"],
+           "echorouktv":["https://live20.bozztv.com/gin-36bay3/ga-echorouktv/index.m3u8"],
+           "alsharqiya":["http://185.9.2.18/chid_144/index.m3u8"],
+          }
           def variants(url):
-              out=[url]
-              for h in ["edge02","edge03","edge04","edge01"]:
-                  v=re.sub(r"edge0\d",h,url)
-                  if v not in out: out.append(v)
+              out=[]
+              bases=[url]
+              if url.startswith("http://"): bases.append("https://"+url[7:])
+              for b in bases:
+                  for h in ["edge02","edge03","edge04","edge01"]:
+                      v=re.sub(r"edge0\d",h,b)
+                      if v not in out: out.append(v)
               return out
-          def works(opts,url):
+          def fetch(opts,url):
               headers={"User-Agent":"Mozilla/5.0"}
               for o in opts:
                   m=re.search(r"http-referrer=(.+)",o)
                   if m: headers["Referer"]=m.group(1).strip()
                   m=re.search(r"http-user-agent=(.+)",o)
                   if m: headers["User-Agent"]=m.group(1).strip()
+              req=urllib.request.Request(url,headers=headers)
+              with urllib.request.urlopen(req,timeout=8,context=ctx) as r:
+                  return r.status, r.read(65536)
+          def works(opts,url):
               try:
-                  req=urllib.request.Request(url,headers=headers)
-                  with urllib.request.urlopen(req,timeout=8,context=ctx) as r:
-                      data=r.read(2048)
-                      return r.status==200 and len(data)>20
+                  status,data=fetch(opts,url)
+                  if status!=200 or len(data)<20: return False
+                  text=data.decode("utf-8","ignore")
+                  if "#EXTM3U" not in text: return True
+                  lines=[l.strip() for l in text.splitlines() if l.strip() and not l.startswith("#")]
+                  if not lines: return False
+                  nxt=urljoin(url,lines[0])
+                  status2,data2=fetch(opts,nxt)
+                  if status2!=200 or len(data2)<20: return False
+                  text2=data2.decode("utf-8","ignore")
+                  if "#EXTM3U" in text2:
+                      lines2=[l.strip() for l in text2.splitlines() if l.strip() and not l.startswith("#")]
+                      if not lines2: return False
+                      status3,data3=fetch(opts,urljoin(nxt,lines2[0]))
+                      return status3==200 and len(data3)>100
+                  return True
               except Exception:
                   return False
           lines=open("mood.m3u",encoding="utf-8").read().splitlines()
@@ -74,11 +101,13 @@ jobs:
                       opts.append(lines[j]); j+=1
                   url=lines[j].strip() if j < len(lines) else ""
                   cands=[]
+                  for u in MANUAL.get(name(l),[]):
+                      cands.append(([],u))
                   for lst in [by_eid.get(tid(l,True),[]),by_ename.get(name(l,True),[]),by_id.get(tid(l),[]),by_name.get(name(l),[])]:
                       for c in lst:
                           if c not in cands: cands.append(c)
-                  if not cands and url:
-                      cands=[(opts,url)]
+                  if url and (opts,url) not in cands:
+                      cands.append((opts,url))
                   chosen=None
                   for o,u in cands:
                       for v in variants(u):
