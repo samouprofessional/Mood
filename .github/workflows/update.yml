@@ -55,6 +55,7 @@ jobs:
            "alsharqiya":["http://185.9.2.18/chid_144/index.m3u8"],
           }
           ADD=["alsharqyaminkabla","elsharqtv","ktvarabe","ktvnews","moviesthriller"]
+          MOVE={"alsharqyaminkabla":"sharjahtv","ktvarabe":"ktv1","ktvnews":"skynewsarabia","moviesthriller":"moviesaction"}
           def variants(url):
               out=[]
               bases=[url]
@@ -134,6 +135,25 @@ jobs:
                       out.append(ext); out.extend(opts); out.append(url); changed+=1
                       print("added",ext)
                       break
+          header=[]; blocks=[]; i=0
+          while i < len(out):
+              if out[i].startswith("#EXTINF"):
+                  block=[out[i]]; i+=1
+                  while i < len(out) and not out[i].startswith("#EXTINF"):
+                      block.append(out[i]); i+=1
+                  blocks.append(block)
+              else:
+                  header.append(out[i]); i+=1
+          for moved,anchor in MOVE.items():
+              mb=[b for b in blocks if name(b[0])==moved]
+              if not mb: continue
+              blocks=[b for b in blocks if name(b[0])!=moved]
+              idx=[k for k,b in enumerate(blocks) if name(b[0])==anchor]
+              if idx:
+                  blocks[idx[0]+1:idx[0]+1]=mb
+              else:
+                  blocks.extend(mb)
+          out=header+[l for b in blocks for l in b]
           open("mood.m3u","w",encoding="utf-8").write("\n".join(out)+"\n")
           print("updated",changed)
           PY
