@@ -37,10 +37,12 @@ jobs:
               n=ext.rsplit(",",1)[-1].strip().lower()
               if not exact:
                   n=re.sub(r"\s*\([^)]*\)\s*$","",n)
+                  n=re.sub(r"\s*\[[^\]]*\]\s*$","",n)
               return re.sub(r"[^a-z0-9]+","",n)
           from collections import defaultdict
           by_eid=defaultdict(list); by_ename=defaultdict(list); by_id=defaultdict(list); by_name=defaultdict(list)
-          for ext,opts,url in parse(src):
+          src_entries=parse(src)
+          for ext,opts,url in src_entries:
               if tid(ext,True): by_eid[tid(ext,True)].append((opts,url))
               if name(ext,True): by_ename[name(ext,True)].append((opts,url))
               if tid(ext): by_id[tid(ext)].append((opts,url))
@@ -52,6 +54,7 @@ jobs:
            "echorouktv":["https://live20.bozztv.com/gin-36bay3/ga-echorouktv/index.m3u8"],
            "alsharqiya":["http://185.9.2.18/chid_144/index.m3u8"],
           }
+          ADD=["alsharqiyaminkabla","elsharqtv","ktvarabe","ktvnews","moviesthriller"]
           def variants(url):
               out=[]
               bases=[url]
@@ -92,20 +95,21 @@ jobs:
               except Exception:
                   return False
           lines=open("mood.m3u",encoding="utf-8").read().splitlines()
-          out=[]; changed=0; i=0
+          out=[]; changed=0; i=0; seen=set()
           while i < len(lines):
               l=lines[i]
               if l.startswith("#EXTINF"):
+                  seen.add(name(l))
                   opts=[]; j=i+1
                   while j < len(lines) and lines[j].startswith("#"):
                       opts.append(lines[j]); j+=1
                   url=lines[j].strip() if j < len(lines) else ""
                   cands=[]
-                  for u in MANUAL.get(name(l),[]):
-                      cands.append(([],u))
                   for lst in [by_eid.get(tid(l,True),[]),by_ename.get(name(l,True),[]),by_id.get(tid(l),[]),by_name.get(name(l),[])]:
                       for c in lst:
                           if c not in cands: cands.append(c)
+                  for u in MANUAL.get(name(l),[]):
+                      if ([],u) not in cands: cands.append(([],u))
                   if url and (opts,url) not in cands:
                       cands.append((opts,url))
                   chosen=None
@@ -123,6 +127,13 @@ jobs:
                   i=j+1
               else:
                   out.append(l); i+=1
+          for add in ADD:
+              if add in seen: continue
+              for ext,opts,url in src_entries:
+                  if name(ext)==add:
+                      out.append(ext); out.extend(opts); out.append(url); changed+=1
+                      print("added",ext)
+                      break
           open("mood.m3u","w",encoding="utf-8").write("\n".join(out)+"\n")
           print("updated",changed)
           PY
