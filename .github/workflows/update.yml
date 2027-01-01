@@ -54,7 +54,7 @@ jobs:
            "echorouktv":["https://live20.bozztv.com/gin-36bay3/ga-echorouktv/index.m3u8"],
            "alsharqiya":["http://185.9.2.18/chid_144/index.m3u8"],
           }
-          ADD=["alsharqiyaminkabla","elsharqtv","ktvarabe","ktvnews","moviesthriller"]
+          ADD=["alsharqyaminkabla","elsharqtv","ktvarabe","ktvnews","moviesthriller"]
           def variants(url):
               out=[]
               bases=[url]
