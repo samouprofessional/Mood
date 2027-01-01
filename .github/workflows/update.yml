@@ -1,0 +1,60 @@
+name: Update playlist
+on:
+  schedule:
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update channel links from source
+        run: |
+          python3 - << 'PY'
+          import re, urllib.request
+          src = urllib.request.urlopen("https://iptv-org.github.io/iptv/languages/ara.m3u").read().decode("utf-8","ignore").splitlines()
+          def parse(lines):
+              out=[]; i=0
+              while i < len(lines):
+                  if lines[i].startswith("#EXTINF"):
+                      j=i+1
+                      while j < len(lines) and lines[j].startswith("#"):
+                          j+=1
+                      if j < len(lines):
+                          out.append((lines[i], lines[j].strip()))
+                      i=j
+                  i+=1
+              return out
+          def tid(ext):
+              m=re.search(r'tvg-id="([^"]+)"', ext)
+              return m.group(1).split("@")[0].lower() if m else ""
+          def name(ext):
+              n=ext.rsplit(",",1)[-1].strip().lower()
+              n=re.sub(r"\s*\([^)]*\)\s*$","",n)
+              return re.sub(r"[^a-z0-9]+","",n)
+          by_id={}; by_name={}
+          for ext,url in parse(src):
+              if tid(ext): by_id.setdefault(tid(ext),url)
+              if name(ext): by_name.setdefault(name(ext),url)
+          lines=open("mood.m3u",encoding="utf-8").read().splitlines()
+          changed=0
+          for i,l in enumerate(lines):
+              if l.startswith("#EXTINF"):
+                  new=by_id.get(tid(l)) or by_name.get(name(l))
+                  j=i+1
+                  while j < len(lines) and lines[j].startswith("#"):
+                      j+=1
+                  if new and j < len(lines) and lines[j].strip()!=new:
+                      lines[j]=new; changed+=1
+          open("mood.m3u","w",encoding="utf-8").write("\n".join(lines)+"\n")
+          print("updated",changed)
+          PY
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add mood.m3u
+          git diff --cached --quiet || git commit -m "Auto update channel links"
+          git push
